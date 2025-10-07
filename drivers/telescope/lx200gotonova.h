@@ -79,6 +79,9 @@ class LX200GotoNova : public LX200Generic
         int setGotoNovaGuideRate(int rate);
         int getGotoNovaGuideRate(int *rate);
 
+        // Mount Type
+        int getGotoNovaMountType(int *Type);
+
         // Pier Side
         void syncSideOfPier();
 

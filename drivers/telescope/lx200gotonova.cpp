@@ -265,15 +265,27 @@ bool LX200GotoNova::isSlewComplete()
 
 void LX200GotoNova::getBasicData()
 {
-    int guideRate = -1;
-    int rc = getGotoNovaGuideRate(&guideRate);
-    if (rc == TTY_OK)
+    int Rate = -1;
+    if (getGotoNovaGuideRate(&Rate) == TTY_OK)
     {
         IUResetSwitch(&GuideRateSP);
-        GuideRateS[guideRate].s = ISS_ON;
+        GuideRateS[Rate].s = ISS_ON;
         GuideRateSP.s = IPS_OK;
         IDSetSwitch(&GuideRateSP, nullptr);
     }
+    int Type = -1;
+    if (getGotoNovaMountType(&Type) == TTY_OK)
+    {
+        MountTypeSP.reset();
+        // IUResetSwitch(&MountTypeSP);
+        MountTypeSP[Type].setState(ISS_ON);
+        // GuideRateS[Type].s = ISS_ON;
+        MountTypeSP.setState(IPS_OK);
+        // GuideRateSP.s = IPS_OK;
+        MountTypeSP.apply();
+        // IDSetSwitch(&GuideRateSP, nullptr);
+    }
+    checkLX200EquatorialFormat(PortFD);
 }
 
 bool LX200GotoNova::Goto(double r, double d)
@@ -925,6 +937,55 @@ int LX200GotoNova::setGotoNovaParkPosition(int position)
     snprintf(temp_string, sizeof(temp_string), ":STPKP%d#", position);
 
     return (setGotoNovaStandardProcedure(PortFD, temp_string));
+}
+
+int LX200GotoNova::getGotoNovaMountType(int *Type)
+{
+    char cmd[]  = ":GAM#";
+    int errcode = 0;
+    char errmsg[MAXRBUF];
+    char response[8];
+    int nbytes_read    = 0;
+    int nbytes_written = 0;
+
+    LOGF_DEBUG("CMD (%s)", cmd);
+
+    if (isSimulation())
+    {
+        snprintf(response, 8, "%d#", MountTypeSP.findOnSwitchIndex());
+        nbytes_read = strlen(response);
+    }
+    else
+    {
+        tcflush(PortFD, TCIFLUSH);
+
+        if ((errcode = tty_write(PortFD, cmd, strlen(cmd), &nbytes_written)) != TTY_OK)
+        {
+            tty_error_msg(errcode, errmsg, MAXRBUF);
+            LOGF_ERROR("%s", errmsg);
+            return errcode;
+        }
+
+        if ((errcode = tty_read(PortFD, response, 1, 3, &nbytes_read)))
+        {
+            tty_error_msg(errcode, errmsg, MAXRBUF);
+            LOGF_ERROR("%s", errmsg);
+            return errcode;
+        }
+    }
+
+    if (nbytes_read > 0)
+    {
+        response[nbytes_read] = '\0';
+        LOGF_DEBUG("RES (%s)", response);
+
+        *Type = atoi(response);
+
+        return 0;
+    }
+
+    LOGF_ERROR("Only received #%d bytes, expected 1.", nbytes_read);
+    return -1;
 }
 
 void LX200GotoNova::syncSideOfPier()
